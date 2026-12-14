@@ -8,9 +8,9 @@ Construir fluência em Python escrevendo o código eu mesmo e aplicar conceitos 
 ## Estrutura
 - `src/`: funções reutilizáveis
 - `tests/`: testes automatizados com pytest
-- `notebooks/`: análises e experimentos
 - `projetos/`: um projeto aplicado por pasta
-- `data/`: dados (os brutos não vão para o Git)
+- `reports/`: figuras das análises
+- `sql/`: consultas SQL
 
 ## Progresso
 | # | Tema | Status |
@@ -24,7 +24,7 @@ Construir fluência em Python escrevendo o código eu mesmo e aplicar conceitos 
 | 06 | Telco churn: Pipeline, CV e calibração | ✅ |
 | 07 | BCB: conexão, coleta e registro em banco local | ✅ |
 | 08 | Regimes da PTAX (Markov switching) + API FastAPI + Docker | ✅ |
-| 09 | Assistente RAG das man pages (chunks, embeddings, Chroma, OpenAI) | 🔄 (PR #15; falta LangGraph) |
+| 09 | Assistente RAG das man pages (chunks, embeddings, Chroma, OpenAI) | 🔄 (na main; falta LangGraph) |
 
 ## Como rodar
 ```bash
@@ -57,7 +57,7 @@ Para o assistente de man pages: crie um `.env` na raiz com `OPENAI_API_KEY` e `O
     - Se a função fizer A **E** B, é um indício de que devemos ter duas funções, uma para A e outra para B.
 - Aula 3
     - Coluna `deck` apresenta mais de 70% de valores nulos
-    - Crianças e mulheres sobreviveram do que homens, o que pode ser explicado pelo operacional de emergência que prioriza crianças e mulheres para entrar nos botes.
+    - Crianças e mulheres sobreviveram mais do que homens, o que pode ser explicado pelo operacional de emergência que prioriza crianças e mulheres para entrar nos botes.
     - Atributos, funções e manipulação de Pandas DataFrames.
     - Limpeza de dados faltantes, função simples de taxa.
     - Testes para casos de borda.
@@ -74,14 +74,14 @@ Para o assistente de man pages: crie um `.env` na raiz com `OPENAI_API_KEY` e `O
     - Para funções de imagens, é melhor separar em uma função que prepara os dados e outra que gera a imagem.
     - Vemos pelos dados que o protocolo de emergência parece ter funcionado, vemos as maiores taxas de sobrevivência entre os mais novos e de sexo feminino.
 - Regressão Simples e Statsmodels
-    - Utilizamos o notebook [Análise de Regressão no mpg](notebooks/regressao_mpg.ipynb) para uma análise do banco de dados "mpg" de carros e o objetivo era estudar regressão linear utilizando a biblioteca "statsmodels".
+    - Utilizamos o notebook [Análise de Regressão no mpg](projetos/mpg/regressao_mpg.ipynb) para uma análise do banco de dados "mpg" de carros e o objetivo era estudar regressão linear utilizando a biblioteca "statsmodels".
     - Para a tarefa, tentamos predizer a variável "mpg" utilizando "horsepower" e "weight".
-    - A dispersão das variáveis de interesse: ![Dispersão MPG](/reports/figs/mpg/dispersao_mpg.png) ![Dispersão Horsepower](/reports/figs/mpg/dispersao_horsepower.png) e ![Dispersão Weights](/reports/figs/mpg/dispersao_weights.png)
-    - Podemos avaliar que o modelo mais simples "mpg ~ horsepower + weight" não era o ideal devido aos resíduos ![Resíduos modelo 1](/reports/figs/mpg/residuos_modelo1.png). Eles apresentam heterocedasticidade (No gráfico de resíduos vs. previstos a nuvem de pontos tem formato de U e aumento da variação em forma de funil) além de apresentar assimetria à direita (Q-Q Plot com pontos acima da reta de 45°).
-    - Já para o modelo "log(mpg) ~ horsepower + weight" tivemos o melhor modelo entre os testados, com resíduos sem heterocedasticidade aparente e assimetria menor à direita. ![Resíduos modelo 2](/reports/figs/mpg/residuos_modelo2.png).
-    - Por último, testamos um modelo com a variável "weight" ao quadrado "mpg ~ horsepower + weight" mas essa transformação não foi capaz de capturar o comportamento não linear entre as variáveis, mantendo os mesmos problemas do modelo 1 ![Resíduos modelo 3](/reports/figs/mpg/residuos_modelo3.png).
+    - A dispersão das variáveis de interesse: ![Dispersão MPG](reports/figs/mpg/dispersao_mpg.png) ![Dispersão Horsepower](reports/figs/mpg/dispersao_horsepower.png) e ![Dispersão Weights](reports/figs/mpg/dispersao_weights.png)
+    - Podemos avaliar que o modelo mais simples "mpg ~ horsepower + weight" não era o ideal devido aos resíduos ![Resíduos modelo 1](reports/figs/mpg/residuos_modelo1.png). Eles apresentam heterocedasticidade (No gráfico de resíduos vs. previstos a nuvem de pontos tem formato de U e aumento da variação em forma de funil) além de apresentar assimetria à direita (Q-Q Plot com pontos acima da reta de 45°).
+    - Já para o modelo "log(mpg) ~ horsepower + weight" tivemos o melhor modelo entre os testados, com resíduos sem heterocedasticidade aparente e assimetria menor à direita. ![Resíduos modelo 2](reports/figs/mpg/residuos_modelo2.png).
+    - Por último, testamos um modelo com a variável "weight" ao quadrado "mpg ~ horsepower + I(weight**2)" mas essa transformação não foi capaz de capturar o comportamento não linear entre as variáveis, mantendo os mesmos problemas do modelo 1 ![Resíduos modelo 3](reports/figs/mpg/residuos_modelo3.png).
 - Telco Customer Churn (classificação)
-    - Notebook: [Telco Customer Churn](notebooks/telco_churn.ipynb).
+    - Notebook: [Telco Customer Churn](projetos/telco-churn/telco_churn.ipynb).
     - Objetivo: prever churn (`Churn`) com Pipeline do scikit-learn, sem vazamento de dados entre treino e teste.
     - `TotalCharges` vinha como texto; convertida com `pd.to_numeric(..., errors="coerce")`. Os 11 nulos tinham `tenure = 0` (cliente novo), então imputamos 0 por regra de negócio, não pela mediana.
     - Removi `customerID` das features: é identificador, não sinal preditivo.

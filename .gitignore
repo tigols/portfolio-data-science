@@ -5,3 +5,4 @@ data/raw/
 .vscode/
 .env
 projetos/assistente-man/dados_chroma/
+*.pkl
