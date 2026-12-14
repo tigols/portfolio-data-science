@@ -19,7 +19,7 @@ Não é scraping da internet: o `man` roda na máquina e o Python captura a saí
 
 ### O que já existe
 
-Branch / PR: `feat/rag-man-pages` (PR #15)  
+Na `main`.  
 Código: `projetos/assistente-man/main.py`
 
 | Função / peça | Papel |
