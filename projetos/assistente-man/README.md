@@ -1,52 +1,68 @@
 ## Projeto: Assistente de terminal com RAG nas man pages
 
-Um assistente que responde dúvidas sobre comandos do Linux sem sair do terminal, usando as `man` pages como base de conhecimento (RAG). Depois, o fluxo será orquestrado com LangGraph.
+Um assistente que responde dúvidas sobre comandos do Linux sem sair do terminal, usando as `man` pages como base de conhecimento (RAG). A orquestração com LangGraph fica para a próxima etapa.
 
 ### Roteiro
 
 1. Extrair o texto das man pages para o Python — **feito**
 2. Quebrar o texto em pedaços (chunks) — **feito**
-3. Gerar embeddings — próximo
-4. Guardar num banco vetorial e buscar os trechos mais parecidos
-5. Gerar a resposta com um LLM usando os trechos como contexto
-6. Orquestrar o fluxo com LangGraph
+3. Gerar embeddings — **feito**
+4. Guardar num banco vetorial e buscar os trechos mais parecidos — **feito**
+5. Gerar a resposta com um LLM usando os trechos como contexto — **feito**
+6. Orquestrar o fluxo com LangGraph — próximo
 
 ### Ideia do RAG (em uma frase)
 
-A pergunta vira um vetor; o banco devolve os pedaços de man page mais próximos em significado; o LLM responde só com esse contexto, em vez de “inventar” o comando.
+A pergunta vira um vetor; o Chroma devolve os pedaços de man page mais próximos em significado; a OpenAI responde só com esse contexto, em vez de “inventar” o comando.
 
 Não é scraping da internet: o `man` roda na máquina e o Python captura a saída (`subprocess`, equivalente ao `system2()` do R).
 
 ### O que já existe
 
-Branch: `feat/rag-man-pages`  
+Branch / PR: `feat/rag-man-pages` (PR #15)  
 Código: `projetos/assistente-man/main.py`
 
-| Função | Papel |
-|--------|--------|
+| Função / peça | Papel |
+|---------------|--------|
 | `ler_comando(comando)` | Roda `man <comando>`, devolve o texto como `str` |
-| `gerar_chunk(texto, tamanho)` | Parte em parágrafos (`\n\n`), junta até perto do `tamanho`; se um bloco sozinho for maior, fatia em pedaços fixos |
-| `main()` | Loop no terminal: lê um comando, mostra a man page e inspeciona os pedaços |
+| `gerar_chunk(texto, tamanho)` | Parte em parágrafos (`\n\n`), junta até perto do `tamanho`; bloco grande demais é fatiado |
+| `gerar_embedding(modelo, texto)` | Vetor com `sentence-transformers` (`all-MiniLM-L6-v2`, 384 dimensões) |
+| Chroma (`dados_chroma/`) | Coleção `man_pages`: documentos + embeddings + metadado `comando` |
+| `montar_contexto(resultado)` | Junta os trechos do `query` numa string |
+| `perguntar_llm(pergunta, contexto)` | Chama a OpenAI (`OPENAI_MODEL`) só com o contexto |
+| `comandos_lidos` | `set` carregado dos metadados do Chroma; evita reindexar o mesmo comando |
 
-Como testar (com o `.venv` ativo, na raiz do repo):
+Fluxo no `main`: pedir comando → indexar se for novo → pedir pergunta → buscar no Chroma → montar contexto → LLM → imprimir resposta.
+
+### Como rodar
+
+Na raiz do repo, com o `.venv` ativo:
 
 ```bash
 source .venv/bin/activate
 python projetos/assistente-man/main.py
 ```
 
-Digite um comando existente no Ubuntu/WSL (ex.: `ls`, `grep`). Confira `len(pedacos)` e o conteúdo de `pedacos[0]`.
+Variáveis no `.env` (raiz do repo, **não** versionado):
+
+```text
+OPENAI_API_KEY=...
+OPENAI_MODEL=gpt-4o-mini
+```
+
+Dependências principais: `sentence-transformers`, `chromadb`, `openai`, `python-dotenv` (ver `requirements.txt` na raiz). O PyTorch deste ambiente é a build **CPU** (`torch==...+cpu`).
 
 ### Pontos de atenção
 
 - **Onde roda:** as man pages existem no Ubuntu e no WSL. No Windows nativo, `man` em geral não está disponível.
 - **Formatação do `man`:** a saída pode trazer negrito com backspaces (`\b`) e tabs (`\t`). Para texto mais limpo, o caminho é `man <comando> | col -bx` (ainda dá para melhorar o `ler_comando`).
-- **Não passar o nome do comando no lugar do texto:** `gerar_chunk("ls", 500)` vira um pedaço só. O certo é `texto = ler_comando(comando)` e depois `gerar_chunk(texto, tamanho)`.
-- **Tamanho do chunk:** valores na casa de 300–500 caracteres são um começo razoável. Muito pequeno perde contexto; muito grande mistura assuntos e a busca piora.
-- **Corte no meio do tópico:** juntar por parágrafo reduz o problema, mas não elimina. Melhorias futuras: overlap entre pedaços ou corte pelas seções (`NAME`, `SYNOPSIS`, `DESCRIPTION`).
-- **Ainda não há banco nem LLM:** os pedaços existem só na memória enquanto o programa roda. Persistência (Chroma ou similar) entra no passo 4.
-- **Comando inexistente:** se não houver man page, trate o `returncode` / stderr do `subprocess` — hoje o fluxo assume que o comando existe.
+- **Tamanho do chunk:** ~500 caracteres. Muito pequeno perde contexto; muito grande mistura assuntos.
+- **Mesmo modelo na pergunta e nos pedaços:** a busca usa o mesmo `all-MiniLM-L6-v2` do índice.
+- **Pergunta em português:** funciona na prática com este modelo; o ranking às vezes prioriza exemplos em vez da seção `NAME`.
+- **Persistência:** `dados_chroma/` fica no disco e está no `.gitignore`. Fechar o programa não apaga o índice.
+- **Segredos:** `.env` no `.gitignore`; nunca commitar a chave da OpenAI.
+- **Comando sem man page:** se `texto` vier vazio, o loop avisa e pede outro comando (não indexa).
 
 ### Próximo passo
 
-Escrever `gerar_embedding(texto)` (e depois uma versão para a lista de pedaços): cada string vira um vetor numérico. Começar com um modelo local pequeno (`sentence-transformers`), sem API paga. Só depois indexar no banco vetorial.
+Orquestrar o fluxo com **LangGraph** (passo 6): nós para indexar, buscar e responder, em vez do `while` linear no `main`.

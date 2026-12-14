@@ -9,11 +9,12 @@ Construir fluência em Python escrevendo o código eu mesmo e aplicar conceitos 
 - `src/`: funções reutilizáveis
 - `tests/`: testes automatizados com pytest
 - `notebooks/`: análises e experimentos
+- `projetos/`: um projeto aplicado por pasta
 - `data/`: dados (os brutos não vão para o Git)
 
 ## Progresso
-| Aula | Tema | Status |
-|------|------|--------|
+| # | Tema | Status |
+|---|------|--------|
 | 00 | Ambiente, funções de média e mediana, testes | ✅ |
 | 01 | Listas, dicionários e comprehensions | ✅ |
 | 02 | Funções, validação de tipos e testes parametrizados | ✅ |
@@ -21,15 +22,21 @@ Construir fluência em Python escrevendo o código eu mesmo e aplicar conceitos 
 | 04 | Seaborn, Matplotlib e visualizações de dados | ✅ |
 | 05 | Statsmodels, regressão linear e estatística | ✅ |
 | 06 | Telco churn: Pipeline, CV e calibração | ✅ |
-| 07 | BCB: Conexão, coleta e registro de dados em Banco Local | ✅ |
+| 07 | BCB: conexão, coleta e registro em banco local | ✅ |
+| 08 | Regimes da PTAX (Markov switching) + API FastAPI + Docker | ✅ |
+| 09 | Assistente RAG das man pages (chunks, embeddings, Chroma, OpenAI) | 🔄 (PR #15; falta LangGraph) |
 
 ## Como rodar
-```
+```bash
 python -m venv .venv
-.venv\Scripts\activate
+source .venv/bin/activate   # no Windows: .venv\Scripts\activate
 pip install -r requirements.txt
+# PyTorch CPU (se o pip reclamar do torch==...+cpu):
+#   pip install torch --index-url https://download.pytorch.org/whl/cpu
 python -m pytest
 ```
+
+Para o assistente de man pages: crie um `.env` na raiz com `OPENAI_API_KEY` e `OPENAI_MODEL`, depois `python projetos/assistente-man/main.py`. Detalhes em [`projetos/assistente-man/README.md`](projetos/assistente-man/README.md).
 
 ## Aprendizados
 - Aula 0
@@ -90,4 +97,13 @@ python -m pytest
     - Após receber os dados (JSON), utilizei pandas para transformar em dataframe, verificando se as colunas que deveriam existir estavam nos dados da API e transformando os tipos das colunas
     - Por fim, salvei os dados em um Banco de Dados PostgreSQL local, utilizando UPSERT para não duplicar os dados já existentes em uma segunda chamada e atualizar os que mudaram desde a ultima consulta.
     - Em [Variação Absoluta Diária](sql/variacao_diaria.sql) podemos ver uma query simples para achar a variação diária usando LAG.
-    - 
+- Regimes da PTAX
+    - Projeto: [`projetos/regimes-ptax/`](projetos/regimes-ptax/). Markov switching com 2 regimes (calmo e estresse), walk-forward e API FastAPI (`GET /health`, `GET /regime`), com Docker.
+- Assistente RAG das man pages
+    - Projeto: [`projetos/assistente-man/`](projetos/assistente-man/).
+    - Pipeline: `man` via `subprocess` → chunks por parágrafo → embeddings (`sentence-transformers`) → Chroma → resposta com OpenAI só no contexto recuperado.
+    - Trava de memória: um `set` de comandos lidos (reaberto a partir dos metadados do Chroma) evita reindexar o mesmo comando.
+    - PyTorch com CUDA estoura disco/cota neste notebook; a build CPU resolve.
+    - `.env` e `dados_chroma/` ficam fora do Git.
+    - Próximo: orquestrar o fluxo com LangGraph.
+
