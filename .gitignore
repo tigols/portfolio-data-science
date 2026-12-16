@@ -6,4 +6,6 @@ data/raw/
 .cursor/
 .env
 projetos/assistente-man/dados_chroma/
+projetos/assistente-man/relatorio_avaliacao_*.txt
+projetos/assistente-man/metricas_avaliacao_*.csv
 *.pkl

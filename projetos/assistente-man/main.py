@@ -160,35 +160,42 @@ def main():
             input("Pressione Enter para continuar...")
 
         elif acao == "I":
-            comando = input("Digite um comando: ")
-            if comando in comandos_lidos:
-                print("Comando já indexado.")
-                time.sleep(2)
-                input("Pressione Enter para continuar...")
-                continue
-            else:
-                texto = ler_comando(comando)
-                pedacos = gerar_chunk(texto, 500)
-                if not texto:
-                    print("Nenhum conteúdo encontrado para o comando: ", comando)
+            while True:
+                comando = input("Digite um comando: ")
+                if comando in comandos_lidos:
+                    print("Comando já indexado.")
                     time.sleep(2)
-                    input("Pressione Enter para continuar...")
-                    continue # continue reinicia o loop while, como não há texto, não adiciona nada ao banco de dados vetorial.
-                
-                # Adicionando os pedacos ao banco de dados vetorial
-                for i, pedaco in enumerate(pedacos):
-                    vetor = gerar_embedding(modelo, pedaco)
-                    colecao.add(
-                        ids=[f"{comando}_{i}"],
-                        documents=[pedaco],
-                        embeddings=[vetor],
-                        metadatas=[{"comando": comando}],
-                    )
-                comandos_lidos.add(comando)
-                print("Comando indexado com sucesso.")
-                time.sleep(2)
-                input("Pressione Enter para continuar...")
-                continue
+                    pergunta = input("Deseja indexar outro comando? (S/N): ").strip().upper()
+                    if pergunta == "S":
+                        continue
+                    else:
+                        break
+        
+                else:
+                    texto = ler_comando(comando)
+                    pedacos = gerar_chunk(texto, 500)
+                    if not texto:
+                        print("Nenhum conteúdo encontrado para o comando: ", comando)
+                        time.sleep(2)
+                        input("Pressione Enter para continuar...")
+                        continue # continue reinicia o loop while, como não há texto, não adiciona nada ao banco de dados vetorial.
+                    
+                    # Adicionando os pedacos ao banco de dados vetorial
+                    for i, pedaco in enumerate(pedacos):
+                        vetor = gerar_embedding(modelo, pedaco)
+                        colecao.add(
+                            ids=[f"{comando}_{i}"],
+                            documents=[pedaco],
+                            embeddings=[vetor],
+                            metadatas=[{"comando": comando}],
+                        )
+                    comandos_lidos.add(comando)
+                    print("Comando indexado com sucesso.")
+                    pergunta = input("Deseja indexar outro comando? (S/N): ").strip().upper()
+                    if pergunta == "S":
+                        continue
+                    else:
+                        break
         else:
             print("Ação inválida. Digite 'P' para perguntar ou 'I' para indexar um novo comando.")
             time.sleep(2)
