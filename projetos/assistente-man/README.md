@@ -82,7 +82,7 @@ Unidade do ranking: **trecho (chunk)**, não man page distinta. Com `n_results=5
 
 Quem ler “hit@5” neste README deve assumir **5 trechos**, não “5 comandos únicos”.
 
-**Perguntas ambíguas (mais de uma página aceita):** no domínio de processos, `kill` aceita também `ps`/`top`; `ps` e `top` aceitam um ao outro. Assim o ranking não é punido quando a busca traz uma página vizinha útil. As demais perguntas aceitam só o comando esperado.
+**Perguntas ambíguas (mais de uma página aceita):** um trecho conta como hit quando o conteúdo responde à pergunta, mesmo vindo da man page de outro comando. O autor faz esse juízo em cada pergunta; a lista `PAGINAS_ACEITAS` guarda a decisão, e qualquer trecho dessas páginas conta. No domínio de processos, `kill` aceita `kill`, `ps` e `top`: a página do `top` documenta o comando interativo `k` para encerrar um processo, e a do `ps` também ajuda a responder à pergunta do `kill`. `ps` aceita `ps` e `top`; `top` aceita `top` e `ps`. As demais aceitam só o comando esperado. Esse critério pode deixar hit@5 e o MRR mais altos do que um match estrito pelo nome da página.
 
 **Com muitos documentos na base:** cada man page vira dezenas/centenas de pedaços. Com ~4 mil chunks indexados, a busca global compete com páginas parecidas (`ps`×`top`×`kill`, `find`×`du`×`df`, `man`×`sudo`). Por isso:
 
@@ -108,13 +108,16 @@ Gera na pasta do projeto:
 
 Guarde o CSV como baseline antes do LangGraph: a comparação “antes/depois” é a história do portfólio.
 
-**Rodada de exemplo** (2026-12-16, ~4287 documentos; números **antes** de aceitar páginas ambíguas em `kill`/`ps`/`top`):
+**Rodada de exemplo** (2026-12-16, ~4287 documentos; `metricas_avaliacao.csv` já usa as páginas aceitas):
 
 | | Resultado |
 |---|-----------|
-| hit@5 nas 20 (critério antigo, 1 página) | **14/20 (70%)** |
+| hit@5 nas 20 | **15/20 = 0,75** |
+| MRR | **≈ 0,50** (0,5033 no CSV) |
 | Distância do 1º hit (dentro) | ~7,6 a ~14,7 (nenhuma > 20) |
-| 2 perguntas fora | dist ~13–15; LLM recusou; limiar não bloqueou |
+| 2 perguntas fora | dist ~13–15; limiar não bloqueou |
+
+A rodada anterior, com uma página por pergunta, teve hit@5 **14/20**.
 
 Exemplos:
 
@@ -122,9 +125,10 @@ Exemplos:
 |---|----------|---------|--------|-------|-----|---------|
 | 1 | `ls` | 10,61 | `ls` | sim | 1 | Caso limpo. |
 | 3 | `grep` | 9,87 | `man` | sim | 3 | 1º errado, `grep` no top-5. |
-| 14 | `kill` | 8,13 | `ps` | não* | — | \*Com páginas ambíguas, `ps` passa a contar como acerto. |
-| 17 | `ps` | 7,59 | `top` | sim | 2 | Já era hit; MRR = 1/2. |
-| 21 | fora | 14,56 | `systemctl` | — | — | Distância no patamar das boas; LLM: “não tenho informações”. |
+| 14 | `kill` | 8,13 | `ps` | sim | 1 | `ps` responde à pergunta; MRR = 1. |
+| 15 | `top` | 10,51 | `ps` | sim | 1 | `ps` é página aceita para `top`. |
+| 17 | `ps` | 7,59 | `top` | sim | 1 | `top` responde à pergunta; MRR = 1. |
+| 21 | fora | 14,56 | `systemctl` | — | — | Distância no patamar das boas. |
 
 ### Próximo passo
 
