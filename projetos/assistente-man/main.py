@@ -5,6 +5,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 from openai import OpenAI
 import os
+import time
 
 load_dotenv()  # lê o .env e coloca no ambiente
 cliente_openai = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
@@ -78,7 +79,7 @@ def perguntar_llm(pergunta: str, contexto: str) -> str:
     resposta = cliente_openai.chat.completions.create(
         model=os.getenv("OPENAI_MODEL"),
         messages=[
-            {"role": "system", "content": "Você é um assistente de manuais de Linux. Responda em português brasileiro. Pergunte se o usuário deseja algo mais. Seja educado e amigável. Use apenas o contexto fornecido para responder a pergunta. Se não houver contexto suficiente, diga que não tem informações sobre o comando."},
+            {"role": "system", "content": "Você é um assistente de manuais de Linux. Responda em português brasileiro. Pergunte se o usuário deseja algo mais. Seja educado e amigável. Use apenas o contexto fornecido para responder a pergunta. Se não houver contexto suficiente, diga que não tem informações sobre o comando e ofereça indexar."},
             {"role": "user", "content": f"Pergunta: {pergunta}\n\nContexto: {contexto}"}
         ],
         temperature=0.2,
@@ -88,65 +89,111 @@ def perguntar_llm(pergunta: str, contexto: str) -> str:
     return resposta.choices[0].message.content
 
 def main():
-    modelo = SentenceTransformer("all-MiniLM-L6-v2")
+    modelo = SentenceTransformer("paraphrase-multilingual-MiniLM-L12-v2")
     cliente = chromadb.PersistentClient(path=Path(__file__).parent / "dados_chroma")
     colecao = cliente.get_or_create_collection(name="man_pages")
     existentes = colecao.get(include=["metadatas"])
     comandos_lidos = {m["comando"] for m in existentes["metadatas"] or []} # se não houver metadatas, retorna um conjunto vazio
 
     while True:
+        os.system("clear")
         # Perguntando o comando que o usuário deseja
         print("="*100)
-        comando = input("Digite um comando: ")
+        acao = input("Digite 'P' para perguntar, 'I' para indexar um novo comando, 'L' para listar os comandos indexados ou 'S' para sair: ").strip().upper()
+        if acao == "S":
+            print("Saindo...")
+            break
+        if acao == "L":
+            print("Comandos indexados:")
+            for i, comando in enumerate(comandos_lidos):
+                print(f"{i+1}. {comando}")
+            time.sleep(2)
+            input("Pressione Enter para continuar...")
+            continue
+        if acao == "P":
+            if colecao.count() == 0:
+                print("Não há comandos indexados. Por favor, indexe um comando primeiro.")
+                time.sleep(2)
+                input("Pressione Enter para continuar...")
+                continue
+            print("\n")
+            print("."*50)
+            print("\n")
+            pergunta = input("Pergunta: ")
+            print("="*100)
+            resultado = colecao.query(
+                query_embeddings=[gerar_embedding(modelo, pergunta)],
+                n_results=5,
+            )
+            # Exibindo as informações mais relevantes
+            for i, texto in enumerate(resultado["documents"][0]):
+                dist = resultado["distances"][0][i]
+                print(f"--- hit {i} | distância {dist:.3f} ---")
+                print(texto[:300])
+                print()
+            print("."*50)
+            print("\n")
+            print("distâncias das embeddings: ", resultado["distances"])
+            print("\n")
+            print("metadatas: ", resultado["metadatas"])
+            print("\n")
+            print("ids: ", resultado["ids"])
+            print("\n")
+            print("="*100)
 
-        # Verificando se o comando já foi indexado o banco de dados vetorial
-        if comando in comandos_lidos:
-            print("Comando já indexado, indo para a pergunta.")
+
+            if resultado["distances"][0][0] > 20:
+                resposta = input("Não foi possível encontrar informações relevantes sobre o comando. Deseja indexar um comando novo? (S/N): ").strip().upper()
+                if resposta == "S":
+                    print("Ok, selecione 'I' no menu para indexar um novo comando.")
+                    time.sleep(2)
+                    input("Pressione Enter para continuar...")
+                    continue
+                else:
+                    continue
+            contexto = montar_contexto(resultado)
+            resposta = perguntar_llm(pergunta, contexto)
+            print("="*100)
+            print("Resposta usando RAG: ", resposta)
+            time.sleep(2)
+            print("\n")
+            input("Pressione Enter para continuar...")
+
+        elif acao == "I":
+            comando = input("Digite um comando: ")
+            if comando in comandos_lidos:
+                print("Comando já indexado.")
+                time.sleep(2)
+                input("Pressione Enter para continuar...")
+                continue
+            else:
+                texto = ler_comando(comando)
+                pedacos = gerar_chunk(texto, 500)
+                if not texto:
+                    print("Nenhum conteúdo encontrado para o comando: ", comando)
+                    time.sleep(2)
+                    input("Pressione Enter para continuar...")
+                    continue # continue reinicia o loop while, como não há texto, não adiciona nada ao banco de dados vetorial.
+                
+                # Adicionando os pedacos ao banco de dados vetorial
+                for i, pedaco in enumerate(pedacos):
+                    vetor = gerar_embedding(modelo, pedaco)
+                    colecao.add(
+                        ids=[f"{comando}_{i}"],
+                        documents=[pedaco],
+                        embeddings=[vetor],
+                        metadatas=[{"comando": comando}],
+                    )
+                comandos_lidos.add(comando)
+                print("Comando indexado com sucesso.")
+                time.sleep(2)
+                input("Pressione Enter para continuar...")
+                continue
         else:
-            # ler comando, gerar chunk, gerar embedding, adicionar ao banco de dados vetorial
-            texto = ler_comando(comando)
-            pedacos = gerar_chunk(texto, 500)
-            
-            if not texto:
-                print("Nenhum conteúdo encontrado para o comando: ", comando)
-                continue # continue reinicia o loop while, como não há texto, não adiciona nada ao banco de dados vetorial.
-
-            # Adicionando os pedacos ao banco de dados vetorial
-            for i, pedaco in enumerate(pedacos):
-                vetor = gerar_embedding(modelo, pedaco)
-                colecao.add(
-                    ids=[f"{comando}_{i}"],
-                    documents=[pedaco],
-                    embeddings=[vetor],
-                    metadatas=[{"comando": comando}],
-                )
-
-            comandos_lidos.add(comando)
-
-        # Perguntando ao usuário o que ele deseja saber.
-        print("="*100)
-        pergunta = input("Pergunta: ")
-        # Gerando o embedding da pergunta
-        vetor_pergunta = gerar_embedding(modelo, pergunta)
-        # Buscando as informações mais relevantes no banco de dados vetorial
-        # Aqui usamos o conceito de similarity search para encontrar as informações mais relevantes. (Similaridade de vetores, Algebra Linear, etc.)
-        resultado = colecao.query(
-            query_embeddings=[vetor_pergunta],
-            n_results=3,
-        )
-        # Exibindo as informações mais relevantes
-        for i, texto in enumerate(resultado["documents"][0]):
-            dist = resultado["distances"][0][i]
-            print(f"--- hit {i} | distância {dist:.3f} ---")
-            print(texto[:300])
-            print()
-        print("distâncias das embeddings: ", resultado["distances"])
-
-        # Gerar contexto para a pergunta
-        contexto = montar_contexto(resultado)
-        resposta = perguntar_llm(pergunta, contexto)
-        print("="*100)
-        print("Resposta usando RAG: ", resposta)
+            print("Ação inválida. Digite 'P' para perguntar ou 'I' para indexar um novo comando.")
+            time.sleep(2)
+            input("Pressione Enter para continuar...")
+            continue
 
 
 if __name__ == "__main__":
