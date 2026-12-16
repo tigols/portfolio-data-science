@@ -66,10 +66,62 @@ Dependências principais: `sentence-transformers`, `chromadb`, `openai`, `python
 - **Tamanho do chunk:** ~500 caracteres.
 - **Troca de modelo de embedding:** apague o índice antigo (`rm -rf projetos/assistente-man/dados_chroma`) e reindexe. Vetores de modelos diferentes não misturam; a **escala das distâncias** também muda — o limiar precisa ser recalibrado.
 - **Limiar atual:** se a distância do 1º hit for `> 20`, trata como busca fraca e oferece indexar. Esse número vale para o modelo multilíngue atual; não reaproveite limiares do `all-MiniLM-L6-v2` (~1,2–1,5).
+- **Como calibrar o limiar (treino × teste):** use um conjunto **pequeno e separado** (~5 perguntas) mais 2–3 perguntas **fora da base**, anote a distância do 1º hit nos dois grupos e escolha o corte. **Não** ajuste o limiar olhando as mesmas ~20 perguntas da avaliação — isso vicia a régua (otimismo), como calibrar hiperparâmetro no conjunto de teste no R.
 - **`n_results` vs limiar vs chunk:** acerto com distância “alta” → ajuste o limiar. Texto incompleto → chunk. Mais contexto para o LLM → `n_results`. Subir `n_results` não aproxima o 1º hit.
 - **Persistência:** `dados_chroma/` no disco e no `.gitignore`.
 - **Segredos:** `.env` no `.gitignore`; nunca commitar a chave da OpenAI.
-- **Comando sem man page / já indexado:** o fluxo avisa e não grava de novo.
+- **Comando sem man page / já indexado:** o fluxo avisa e não grava de novo. Padronizar o nome (`strip` + minúsculas) evita `"grep "` e `"grep"` como entradas diferentes.
+
+### Métricas de recuperação (hit@k e MRR)
+
+Unidade do ranking: **trecho (chunk)**, não man page distinta. Com `n_results=5`, o k é **5 trechos**.
+
+| Métrica | Definição neste projeto |
+|---------|---------------------------|
+| **hit@5** | 1 se **algum** dos 5 trechos recuperados veio de uma man page aceita para a pergunta; 0 caso contrário. Vários trechos da mesma página contam como **um** acerto, não três. |
+| **MRR** | Inverso da posição (1-based) do **primeiro** trecho cuja man page é aceita. Se o primeiro trecho certo está na posição 3 → \(1/3\). Se nenhum dos 5 for da página certa → 0. |
+
+Quem ler “hit@5” neste README deve assumir **5 trechos**, não “5 comandos únicos”.
+
+**Com muitos documentos na base:** cada man page vira dezenas/centenas de pedaços. Com ~4 mil chunks indexados, a busca global compete com páginas parecidas (`ps`×`top`×`kill`, `find`×`du`×`df`, `man`×`sudo`). Por isso:
+
+- acertar o **1º** trecho é mais difícil do que acertar **algum** dos 5 (hit@5);
+- hit@5 pode ser 1 mesmo com 1º hit “errado” (ex.: `grep` com 1º=`man` e `grep` na posição 3);
+- o LLM às vezes responde bem mesmo com hit@5 = 0 (usou trechos vizinhos ou o prompt ainda deixou passar conhecimento próprio — isso **não** conta como hit);
+- perguntas fora da base podem ter distância parecida com as de dentro (~13–15); o limiar 20 sozinho quase não as separa — o “não sei” do LLM ajuda.
+
+### Relatório de avaliação
+
+Script: `avaliar_perguntas.py` (mesma coleção e modelo do `main`).
+
+```bash
+source .venv/bin/activate
+python projetos/assistente-man/avaliar_perguntas.py          # com LLM
+python projetos/assistente-man/avaliar_perguntas.py --sem-llm  # só busca + hit@5
+```
+
+Gera `relatorio_avaliacao_YYYYMMDD_HHMMSS.txt` na pasta do projeto.
+
+**Rodada de exemplo** (2026-12-16, ~4287 documentos, multilíngue, `n_results=5`, limiar 20):
+
+| | Resultado |
+|---|-----------|
+| hit@5 nas 20 perguntas “dentro da base” | **14/20 (70%)** |
+| Distância do 1º hit (dentro) | ~7,6 a ~14,7 (nenhuma > 20 → limiar não bloqueou) |
+| 2 perguntas fora (K8s / Dockerfile) | dist ~13–15; LLM recusou (ok); limiar também não bloqueou |
+
+Exemplos do relatório:
+
+| # | Esperado | dist 1º | 1º hit | hit@5 | pos | Leitura |
+|---|----------|---------|--------|-------|-----|---------|
+| 1 | `ls` | 10,61 | `ls` | sim | 1 | Caso limpo: ranking e LLM alinhados (`ls -a`). |
+| 3 | `grep` | 9,87 | `man` | sim | 3 | 1º trecho errado, mas `grep` entrou no top-5 → hit@5 = 1; LLM ainda falou de `grep -r`. |
+| 4 | `man` | 14,66 | `sudo` | **não** | — | Nenhum dos 5 veio de `man`; mesmo assim o LLM citou `man ls` (não use isso como hit). |
+| 7 | `mv` | 9,63 | `curl` | **não** | — | Recuperação falhou; LLM recusou por falta de contexto (comportamento desejável). |
+| 17 | `ps` | 7,59 | `top` | sim | 2 | Páginas “de processo” competem; `ps` veio em 2º → hit@5 = 1, MRR = 1/2. |
+| 21 | fora | 14,56 | `systemctl` | — | — | Distância no mesmo patamar das boas; quem segura é o LLM (“não tenho informações”). |
+
+Conclusão prática: com base grande, olhe **hit@5 e posição**, não só a distância absoluta. Calibre o limiar também com perguntas fora da base; se as distâncias se sobrepõem, o corte por distância precisa de outro critério (ou confiar mais no “não sei” do modelo).
 
 ### Próximo passo
 
